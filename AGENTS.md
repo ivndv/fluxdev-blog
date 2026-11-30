@@ -10,6 +10,10 @@
 
 ## 2. Antes de tocar código
 
+- Lee `docs/diseno-y-arquitectura.md`: capas, contenido, flujos, seguridad y despliegue.
+- Lee `docs/MODELO.md`: contenido, comentarios D1 y claves KV.
+- Lee `docs/API.md`: contrato del API de comentarios.
+
 **CodeGraph** (índice de símbolos del repo): usa `codegraph_explore` (`query`, `maxFiles`, `projectPath`) antes de un grep masivo o de leer varios archivos; devuelve fuente verbatim, rutas de llamada e impacto.
 
 - `codegraph sync /home/ivan/software-dev/fluxdev-blog` tras editar, pull o cambiar de rama (incremental, uso normal).
@@ -117,6 +121,19 @@ fluxdev-blog/
 
 ## 5. Arquitectura y flujo de datos
 
+| Dimensión | Valor |
+| :--- | :--- |
+| **Tipo de aplicación** | Sitio estático (Astro SSG) + Edge Functions (Hono) + D1/KV |
+| **Arquitectura** | SSG + Edge (Hono) + caché KV |
+| **Modelo de datos** | D1 (comentarios) + KV (caché) + contenido estático |
+| **Renderizado** | SSG (Astro) + islas |
+| **Estado** | Zustand (tema/idioma) |
+| **i18n** | Astro i18n (`es`/`en`) |
+| **Auth** | No aplica (comentarios públicos) |
+| **Rate limiting** | 5/15 min por IP (KV) |
+| **Validación** | Zod |
+| **Migraciones** | D1: `db/schema.sql` + `wrangler d1` (sin versionadas) |
+
 ```
 [ Usuario en Navegador ]
         │
@@ -146,7 +163,7 @@ Respuestas del endpoint de escritura:
 | `429` | Límite de 5 comentarios por 15 minutos excedido |
 | `500` | Error de D1 o fallo interno |
 
-## 6. Variables de entorno y bindings
+## 6. Variables de entorno
 
 ### 6.1 Frontend (build y cliente)
 
@@ -218,3 +235,10 @@ bun run sync:db
 - **Flujo de ramas:** todo desarrollo se realiza en la rama `develop` y se mergea hacia `main` mediante fast-forward una vez validado y aprobado.
 - **Mensajes de commit:** seguir la especificación *Conventional Commits* en minúsculas y español (`feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`). Estrictamente una sola línea de título, sin cuerpo, saltos de línea ni viñetas adicionales.
 - **Despliegue:** Cloudflare Pages sirve el sitio estático y las Pages Functions, con D1 (`DB`) y KV (`KV`) como bindings de producción.
+
+## 10. CI/CD
+
+- **Disparadores:** `push` y `pull_request` a `main`/`develop`; `concurrency` con cancelación de ejecuciones previas.
+- **Jobs (`.github/workflows/ci-cd.yml`):** `lint` → `types` → `test` → `deploy`.
+  - `deploy` publica en **Cloudflare Pages** (`wrangler pages deploy dist/ --project-name=fluxdev-blog --branch=main`) solo en `push` a `main` y con todo verde.
+- **Escaneo de secretos:** `gitleaks` (workflow reutilizable `ivndv/.github`).
